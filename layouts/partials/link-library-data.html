@@ -1,0 +1,71 @@
+{{- /*
+  link-library-data.html: collects every outbound link from the blog's posts at build time.
+  Links back to the blog itself are left out. The blog's current address comes from Hugo's
+  config; older addresses can be added in the plug-in settings ("Other addresses for this blog").
+*/ -}}
+{{- $base := urls.Parse site.BaseURL -}}
+{{- $own := $base.Host | lower | replaceRE `^www\.` "" -}}
+{{- /* Files uploaded to Micro.blog (cdn.uploads.micro.blog) are the blog's own, so they are left out too. */ -}}
+{{- $exclude := slice "uploads.micro.blog" -}}
+{{- with $own -}}
+  {{- $exclude = $exclude | append . -}}
+{{- end -}}
+{{- with site.Params.linklibrary_other_domains -}}
+  {{- range split (replaceRE `[\s,]+` " " (string .)) " " -}}
+    {{- $d := . | lower | replaceRE `^https?://` "" | replaceRE `^www\.` "" | replaceRE `/.*$` "" -}}
+    {{- with $d -}}
+      {{- $exclude = $exclude | append . -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $links := slice -}}
+{{- $seen := dict -}}
+
+{{- range where site.RegularPages "Type" "post" -}}
+  {{- $date := .Date.Format "2006-01-02" -}}
+  {{- $permalink := .Permalink -}}
+  {{- $html := .Content -}}
+  {{- $cats := slice -}}
+  {{- with .Params.categories -}}
+    {{- $cats = . -}}
+  {{- end -}}
+  {{- $anchors := findRE `<a[^>]+href="(https?://[^"]+)"[^>]*>([^<]+)</a>` $html -}}
+
+  {{- range $anchors -}}
+    {{- $hrefMatch := findRE `href="(https?://[^"]+)"` . -}}
+    {{- $textMatch := findRE `>([^<]+)</a>` . -}}
+
+    {{- with $hrefMatch -}}
+      {{- $href := index . 0 -}}
+      {{- $href = replaceRE `^href="` "" $href -}}
+      {{- $href = replaceRE `"$` "" $href -}}
+      {{- $href = $href | htmlUnescape -}}
+
+      {{- $text := "" -}}
+      {{- with $textMatch -}}
+        {{- $text = index . 0 -}}
+        {{- $text = replaceRE `^>` "" $text -}}
+        {{- $text = replaceRE `</a>$` "" $text -}}
+        {{- $text = $text | htmlUnescape -}}
+      {{- end -}}
+
+      {{- $domain := replaceRE `^https?://([^/]+).*` "$1" $href | lower -}}
+      {{- $domain = replaceRE `^www\.` "" $domain -}}
+
+      {{- $skip := false -}}
+      {{- range $exclude -}}
+        {{- if or (eq $domain .) (strings.HasSuffix $domain (printf ".%s" .)) -}}
+          {{- $skip = true -}}
+        {{- end -}}
+      {{- end -}}
+
+      {{- if not $skip -}}
+        {{- if not (index $seen $href) -}}
+          {{- $seen = merge $seen (dict $href true) -}}
+          {{- $links = $links | append (dict "title" $text "url" $href "domain" $domain "date" $date "categories" $cats "permalink" $permalink) -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+<script type="application/json" id="le-data">{{ $links | jsonify | safeJS }}</script>
