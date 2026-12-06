@@ -1,0 +1,249 @@
+{{- /*
+  link-library.html: a Hugo shortcode that lists every outbound link from the blog's posts.
+  Usage in any Micro.blog page:  {{< link-library >}}
+  The list is built from post content each time Micro.blog rebuilds the site.
+*/ -}}
+{{ partial "link-library-data.html" . }}
+
+<div id="links-embed">
+  <div id="le-controls" role="search" aria-label="Link library">
+    <div class="le-field le-field-search">
+      <label for="le-filter">Search links</label>
+      <input type="search" id="le-filter" placeholder="Title, site or URL" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="le-field le-field-cat">
+      <label for="le-cat">Category</label>
+      <select id="le-cat">
+        <option value="">All categories</option>
+      </select>
+    </div>
+    <div class="le-field">
+      <label for="le-sort">Sort</label>
+      <select id="le-sort">
+        <option value="date-desc">Newest first</option>
+        <option value="date-asc">Oldest first</option>
+        <option value="alpha-asc">Title, A to Z</option>
+        <option value="alpha-desc">Title, Z to A</option>
+      </select>
+    </div>
+    <div class="le-field">
+      <label for="le-pagesize">Links per page</label>
+      <select id="le-pagesize">
+        <option value="50">50</option>
+        <option value="100">100</option>
+        <option value="all">All</option>
+      </select>
+    </div>
+  </div>
+  <div class="le-bar">
+    <p id="le-status" class="le-status" role="status" aria-live="polite" aria-atomic="true">Loading link archive…</p>
+    <nav id="le-pagination" class="le-pager" aria-label="Link library pages, top"></nav>
+  </div>
+  <div id="le-output"></div>
+  <div class="le-bar le-bar-bottom">
+    <nav id="le-pagination-bottom" class="le-pager" aria-label="Link library pages, bottom"></nav>
+  </div>
+</div>
+
+<style>
+/* Colors come from the theme's own text color, so the library reads on light and dark themes. Links use the theme's link color. */
+#links-embed { --le-text: currentColor; --le-muted: color-mix(in srgb, currentColor 72%, transparent); --le-line: color-mix(in srgb, currentColor 22%, transparent); --le-focus: currentColor; --le-ctl: color-mix(in srgb, currentColor 60%, transparent); --le-hover: color-mix(in srgb, currentColor 6%, transparent); }
+#links-embed .le-vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+#le-controls { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: .9rem 1rem; margin-bottom: 1rem; }
+#le-controls .le-field { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+#le-controls .le-field-search { grid-column: 1 / -1; }
+#le-controls label { font-size: .9em; font-weight: 600; color: var(--le-text); }
+#le-controls input, #le-controls select { box-sizing: border-box; width: 100%; min-height: 44px; font: inherit; font-size: max(16px, 1rem); color: inherit; background-color: transparent; border: 1px solid var(--le-ctl); border-radius: 4px; padding: .45em .65em; }
+#le-controls option { color: #1d1d1f; background-color: #fff; }
+#le-controls select { padding-right: 2.4rem; }
+#le-controls select:hover { border-color: var(--le-focus); }
+#le-controls input:focus-visible, #le-controls select:focus-visible { outline: 2px solid var(--le-focus); outline-offset: 2px; }
+#links-embed .le-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: 0 0 .75rem; }
+#links-embed .le-bar-bottom { justify-content: center; margin: 1.5rem 0 0; }
+#links-embed .le-status { margin: 0; font-size: .9em; color: var(--le-muted); }
+#links-embed .le-pager { display: flex; align-items: center; gap: .5rem; font-size: .9em; color: var(--le-muted); }
+#links-embed .le-pager:empty { display: none; }
+#links-embed .le-page-btn { min-height: 44px; min-width: 44px; padding: .4em .9em; font: inherit; border: 1px solid var(--le-ctl); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+#links-embed .le-page-btn:hover:not(:disabled) { background: var(--le-hover); }
+#links-embed .le-page-btn:focus-visible { outline: 2px solid var(--le-focus); outline-offset: 2px; }
+#links-embed .le-page-btn:disabled { opacity: .45; cursor: default; }
+#le-table { width: 100%; border-collapse: collapse; }
+#le-table:focus { outline: none; }
+#le-table:focus-visible { outline: 2px solid var(--le-focus); outline-offset: 4px; }
+#le-table thead th { text-align: left; padding: 0; border-bottom: 2px solid var(--le-line); font-size: .8em; font-weight: 600; color: var(--le-muted); text-transform: uppercase; letter-spacing: .04em; }
+#le-table thead th:last-child { text-align: right; }
+#le-table tbody tr { border-bottom: 1px solid var(--le-line); }
+#le-table tbody tr:hover { background: var(--le-hover); }
+#le-table tbody td { padding: .65em .75em; font-size: .9em; vertical-align: top; }
+#le-table tbody td:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--le-muted); font-size: .85em; }
+#le-table tbody td a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+#le-table tbody td a:hover { text-decoration-thickness: 2px; }
+#le-table tbody td:last-child a { color: inherit; }
+#le-table a:focus-visible { outline: 2px solid var(--le-focus); outline-offset: 2px; }
+#links-embed .le-domain { color: var(--le-muted); font-size: .85em; margin-left: .4em; }
+#links-embed .le-sort-btn { display: flex; align-items: center; gap: .35em; width: 100%; min-height: 44px; padding: .5em .75em; margin: 0; background: none; border: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; }
+#le-table thead th:last-child .le-sort-btn { justify-content: flex-end; }
+#links-embed .le-sort-btn:hover { color: var(--le-text); }
+#links-embed .le-sort-btn:focus-visible { outline: 2px solid var(--le-focus); outline-offset: -2px; }
+#links-embed .le-sort-ind { font-size: .85em; }
+@media (max-width: 520px) {
+  #le-controls { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: .75rem; }
+  #le-controls select { padding-left: .5em; padding-right: 1.9rem; }
+  #le-controls .le-field-cat { grid-column: 1 / -1; }
+  #links-embed .le-domain { display: block; margin: .2em 0 0; }
+  #links-embed .le-bar { flex-direction: column; align-items: stretch; }
+  #links-embed .le-pager { justify-content: space-between; }
+}
+</style>
+
+<script>
+(function () {
+  var allLinks = [];
+  try { allLinks = JSON.parse((document.getElementById('le-data') || {}).textContent || '[]') || []; } catch (e) { console.error('Link library: could not read link data', e); }
+  var output = document.getElementById('le-output');
+  var status = document.getElementById('le-status');
+  var sortSel = document.getElementById('le-sort');
+  var catSel = document.getElementById('le-cat');
+  var filter = document.getElementById('le-filter');
+  var sizeSel = document.getElementById('le-pagesize');
+  var currentPage = 1;
+  var pendingFocus = null;
+  var statusTimer = null;
+  var SORT_NAMES = { 'date-desc': 'newest first', 'date-asc': 'oldest first', 'alpha-asc': 'title, A to Z', 'alpha-desc': 'title, Z to A' };
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'text') n.textContent = attrs[k];
+      else if (k === 'class') n.className = attrs[k];
+      else n.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c != null) n.append(c); });
+    return n;
+  }
+
+  /* Category menu, built from the data. */
+  var catSet = {};
+  allLinks.forEach(function (l) { (l.categories || []).forEach(function (c) { catSet[c] = true; }); });
+  Object.keys(catSet).sort().forEach(function (c) { catSel.append(el('option', { value: c, text: c })); });
+
+  function sortLinks(links, mode) {
+    return links.slice().sort(function (a, b) {
+      switch (mode) {
+        case 'date-desc': return b.date.localeCompare(a.date);
+        case 'date-asc': return a.date.localeCompare(b.date);
+        case 'alpha-asc': return a.title.toLowerCase().localeCompare(b.title.toLowerCase());
+        case 'alpha-desc': return b.title.toLowerCase().localeCompare(a.title.toLowerCase());
+        default: return 0;
+      }
+    });
+  }
+
+  function sortButton(id, label, state, onClick) {
+    var ind = state === 'ascending' ? '↑' : (state === 'descending' ? '↓' : '↕');
+    var b = el('button', { type: 'button', class: 'le-sort-btn', id: id }, [label, el('span', { class: 'le-sort-ind', 'aria-hidden': 'true', text: ind })]);
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function renderTable(links, page, totalPages) {
+    if (!links.length) { output.replaceChildren(el('p', { class: 'le-status', text: 'No links match your search.' })); return; }
+    var mode = sortSel.value;
+    var linkSort = mode === 'alpha-asc' ? 'ascending' : (mode === 'alpha-desc' ? 'descending' : 'none');
+    var dateSort = mode === 'date-asc' ? 'ascending' : (mode === 'date-desc' ? 'descending' : 'none');
+    var caption = 'Links, sorted ' + SORT_NAMES[mode] + (totalPages > 1 ? '. Page ' + page + ' of ' + totalPages + '.' : '.');
+    var thLink = el('th', { scope: 'col', 'aria-sort': linkSort }, [sortButton('le-sortbtn-link', 'Link', linkSort, function () {
+      sortSel.value = sortSel.value === 'alpha-asc' ? 'alpha-desc' : 'alpha-asc';
+      currentPage = 1; pendingFocus = 'le-sortbtn-link'; applyView();
+    })]);
+    var thDate = el('th', { scope: 'col', 'aria-sort': dateSort }, [sortButton('le-sortbtn-date', 'Date', dateSort, function () {
+      sortSel.value = sortSel.value === 'date-desc' ? 'date-asc' : 'date-desc';
+      currentPage = 1; pendingFocus = 'le-sortbtn-date'; applyView();
+    })]);
+    var tbody = el('tbody');
+    links.forEach(function (l) {
+      var a = el('a', { href: l.url, target: '_blank', rel: 'noopener' }, [l.title || l.url, el('span', { class: 'le-vh', text: ' (opens in a new tab)' })]);
+      var dateCell = l.permalink ? el('a', { href: l.permalink, text: l.date }) : l.date;
+      tbody.append(el('tr', null, [el('td', null, [a, el('span', { class: 'le-domain', text: l.domain })]), el('td', null, [dateCell])]));
+    });
+    var table = el('table', { id: 'le-table', tabindex: '-1' }, [el('caption', { class: 'le-vh', text: caption }), el('thead', null, [el('tr', null, [thLink, thDate])]), tbody]);
+    output.replaceChildren(table);
+  }
+
+  /* Build each pager once and update it in place, so keyboard focus stays on the button that was pressed. */
+  var pagers = [document.getElementById('le-pagination'), document.getElementById('le-pagination-bottom')].map(function (nav, i) {
+    var prev = el('button', { type: 'button', class: 'le-page-btn le-prev' }, [el('span', { 'aria-hidden': 'true', text: '« ' }), 'Previous', el('span', { class: 'le-vh', text: ' page' })]);
+    var label = el('span', { class: 'le-page-label' });
+    var next = el('button', { type: 'button', class: 'le-page-btn le-next' }, ['Next', el('span', { class: 'le-vh', text: ' page' }), el('span', { 'aria-hidden': 'true', text: ' »' })]);
+    var isBottom = i === 1;
+    prev.addEventListener('click', function () { if (currentPage > 1) { currentPage--; afterPage(isBottom, prev, next); } });
+    next.addEventListener('click', function () { currentPage++; afterPage(isBottom, next, prev); });
+    return { nav: nav, prev: prev, next: next, label: label };
+  });
+
+  function afterPage(isBottom, pressed, other) {
+    applyView();
+    if (isBottom) {
+      /* From the bottom pager, return to the top of the new page and put focus on the table. */
+      var top = document.getElementById('le-controls');
+      if (top && top.scrollIntoView) top.scrollIntoView({ block: 'start' });
+      var t = document.getElementById('le-table');
+      if (t) t.focus({ preventScroll: true });
+    } else if (pressed.disabled) {
+      other.focus();
+    }
+  }
+
+  function renderPagers(totalPages) {
+    pagers.forEach(function (p) {
+      if (totalPages <= 1) { p.nav.replaceChildren(); return; }
+      if (!p.nav.firstChild) p.nav.append(p.prev, p.label, p.next);
+      p.prev.disabled = currentPage <= 1;
+      p.next.disabled = currentPage >= totalPages;
+      p.label.textContent = 'Page ' + currentPage + ' of ' + totalPages;
+    });
+  }
+
+  function setStatus(text, immediate) {
+    clearTimeout(statusTimer);
+    if (immediate) { status.textContent = text; return; }
+    /* Wait until typing pauses so screen readers hear one update, not one per keystroke. */
+    statusTimer = setTimeout(function () { status.textContent = text; }, 600);
+  }
+
+  function applyView(fromTyping) {
+    var mode = sortSel.value, cat = catSel.value;
+    var q = filter.value.toLowerCase().trim();
+    var pageSize = sizeSel.value === 'all' ? Infinity : parseInt(sizeSel.value, 10);
+    var filtered = allLinks;
+    if (cat) filtered = filtered.filter(function (l) { return l.categories && l.categories.indexOf(cat) !== -1; });
+    if (q) filtered = filtered.filter(function (l) {
+      return (l.title || '').toLowerCase().indexOf(q) !== -1 || (l.url || '').toLowerCase().indexOf(q) !== -1 || (l.domain || '').toLowerCase().indexOf(q) !== -1;
+    });
+    var sorted = sortLinks(filtered, mode);
+    var totalPages = pageSize === Infinity ? 1 : Math.max(1, Math.ceil(sorted.length / pageSize));
+    if (currentPage > totalPages) currentPage = totalPages;
+    var start = pageSize === Infinity ? 0 : (currentPage - 1) * pageSize;
+    var pageLinks = pageSize === Infinity ? sorted : sorted.slice(start, start + pageSize);
+
+    renderTable(pageLinks, currentPage, totalPages);
+    renderPagers(totalPages);
+
+    var total = sorted.length.toLocaleString();
+    var text = !sorted.length ? 'No links match your search.'
+      : (pageLinks.length === sorted.length ? 'Showing all ' + total + ' links' : 'Showing ' + (start + 1).toLocaleString() + '–' + (start + pageLinks.length).toLocaleString() + ' of ' + total + ' links');
+    if (sorted.length && (q || cat)) text += (q ? ' matching “' + filter.value.trim() + '”' : '') + (cat ? ' in ' + cat : '');
+    if (sorted.length) text += '.';
+    setStatus(text, !fromTyping);
+
+    if (pendingFocus) { var fb = document.getElementById(pendingFocus); pendingFocus = null; if (fb) fb.focus(); }
+  }
+
+  sortSel.addEventListener('change', function () { currentPage = 1; applyView(); });
+  catSel.addEventListener('change', function () { currentPage = 1; applyView(); });
+  sizeSel.addEventListener('change', function () { currentPage = 1; applyView(); });
+  filter.addEventListener('input', function () { currentPage = 1; applyView(true); });
+
+  applyView();
+})();
+</script>
