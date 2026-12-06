@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "title": "Link Library",
+  "description": "Builds a searchable, sortable list of every outbound link in your blog posts. Add {{< link-library >}} to any page.",
+  "fields": [
+    {
+      "field": "params.linklibrary_other_domains",
+      "label": "Other addresses for this blog",
+      "placeholder": "Old domains to leave out, separated by spaces (example: myname.micro.blog oldblog.com)"
+    }
+  ]
+}
